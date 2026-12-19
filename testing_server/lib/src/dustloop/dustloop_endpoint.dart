@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 import '../generated/protocol.dart';
+import 'gemini_vision.dart';
 import 'priority.dart';
 
 /// The hackathon workflow. Every public method checks the authenticated role.
@@ -280,6 +281,7 @@ class DustloopEndpoint extends Endpoint {
           (t.createdAt > now.subtract(const Duration(days: 3))),
     );
     final duplicate = nearby.isEmpty ? null : nearby.first.id;
+    final suggestion = await suggestMaterial(s, photoPath);
     final incident = await Incident.db.insertRow(
       s,
       Incident(
@@ -291,8 +293,10 @@ class DustloopEndpoint extends Endpoint {
         longitude: longitude,
         photoPath: photoPath,
         status: 'under_review',
-        category: 'unknown',
-        sizeBand: 'unknown',
+        category: suggestion?.category ?? 'unknown',
+        sizeBand: suggestion?.sizeBand ?? 'unknown',
+        confidence: suggestion?.confidence,
+        modelVersion: suggestion?.model,
         flags: flags,
         priority: _priority(flags, description, now),
         priorityReason: _priorityReason(flags, description),
@@ -319,9 +323,16 @@ class DustloopEndpoint extends Endpoint {
         actorId: 'system',
         fromStatus: 'submitted',
         toStatus: 'under_review',
-        reason: duplicate == null
-            ? 'Queued for official review; image model unavailable'
-            : 'Nearby recent report #$duplicate needs duplicate review',
+        reason: [
+          'Queued for official review',
+          if (suggestion == null)
+            'image model unavailable or result invalid'
+          else
+            'image suggestion ${suggestion.auditJson} '
+                '(model ${suggestion.model}, prompt v1)',
+          if (duplicate != null)
+            'nearby recent report #$duplicate needs duplicate review',
+        ].join('; '),
         createdAt: now,
       ),
     );

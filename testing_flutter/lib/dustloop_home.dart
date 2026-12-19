@@ -482,6 +482,10 @@ class _DustLoopHomeState extends State<DustLoopHome> {
                     ],
                   ),
                   Text(photo?.name ?? 'Photo required'),
+                  const Text(
+                    'A configured image service may suggest a material type. '
+                    'An official checks every report before assignment.',
+                  ),
                   Wrap(
                     children: [
                       TextButton.icon(
@@ -625,6 +629,15 @@ class _DustLoopHomeState extends State<DustLoopHome> {
                 ),
                 Text('${item.area} • ${item.latitude}, ${item.longitude}'),
                 Text('Source: ${item.source} • material: ${item.category}'),
+                if (item.modelVersion != null) ...[
+                  Text(
+                    'AI suggestion: ${item.category} • size ${item.sizeBand} • '
+                    'confidence ${((item.confidence ?? 0) * 100).round()}%',
+                  ),
+                  const Text(
+                    'Image-only suggestion; official review is required.',
+                  ),
+                ],
                 Text('Priority ${item.priority}: ${item.priorityReason}'),
                 if (item.duplicateOfId != null)
                   Text('Nearby recent case #${item.duplicateOfId}'),
@@ -842,7 +855,8 @@ class _DustLoopHomeState extends State<DustLoopHome> {
   }
 
   Future<void> review(Incident item) async {
-    String decision = 'approved', category = 'clean_cd';
+    String decision = 'approved';
+    String category = item.category == 'unknown' ? 'clean_cd' : item.category;
     final reason = TextEditingController();
     final priority = TextEditingController();
     final yes = await showDialog<bool>(

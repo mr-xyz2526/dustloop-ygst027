@@ -17,7 +17,7 @@ These codes are for a controlled hackathon demonstration. Replace them with mana
 
 ## Walk through a case
 
-1. As a public reporter, choose **Report debris**, add a photo, description, area and location, and submit. My Reports displays the tracking number and event history. The image model is not configured, so the material starts as unknown and stays in official review.
+1. As a public reporter, choose **Report debris**, add a photo, description, area and location, and submit. My Reports displays the tracking number and event history. With a Gemini key configured, the server adds an image-only material and size suggestion. Otherwise, material starts as unknown. Every case stays in official review.
 2. As an official, open the new case, inspect the photo, priority explanation and nearby-case warning, and choose **Review**. Classify the material and approve it or record a reason for requesting information, marking a duplicate, rejecting or holding unsafe material.
 3. Open the approved case, inspect the crew and destination proposal, then approve or change the assignment. Demo crews and facilities are fictional.
 4. As the crew lead, accept the job, mark arrival, then record items, dust controls, measured weight and an after photo. If material is unsafe, place it on hold for official review. If the material type changes at collection, the official can change the destination before receipt.
@@ -27,8 +27,14 @@ These codes are for a controlled hackathon demonstration. Replace them with mana
 
 The official analytics view shows a seven-day activity trend, verified material mix, case pipeline, report hotspots and verified recovery destinations. Crew measurements and verified receipts are displayed separately.
 
+## Optional Gemini image suggestions
+
+The feature works without an API key: reports remain in official review with unknown material. To enable it locally, add `geminiApiKey: YOUR_KEY` under `development:` in `testing_server/config/passwords.yaml`, then use Full Restart in App Studio. Keep that file private; it is ignored by Git. For Cloud, add the same secret in the Cloud publishing flow before updating the deployment. Do not put the key in Flutter code, GitHub, or chat.
+
+The server sends the private report photo to Google's Gemini API once at submission, using the `gemini-3.8-flash` model. It stores the suggested category, size, confidence and model name with the case, and a structured record in the case ledger. Invalid or unavailable results fall back to unknown. The confidence is an image-only estimate, not a calibrated probability. Officials still verify material and make every assignment decision.
+
 ## Current limits
 
-There is no SMS provider, live camera feed, image-model key, road-routing provider or real municipal facility integration. Location can be entered as coordinates when browser location permission is unavailable. Route notes are estimates, not navigation. The app does not claim measured dust or emissions reduction.
+There is no SMS provider, live camera feed, configured image-model key, road-routing provider or real municipal facility integration. Location can be entered as coordinates when browser location permission is unavailable. Route notes are estimates, not navigation. The app does not claim measured dust or emissions reduction.
 
 This project is the App Studio workspace at `D:\tesstingg\testing`. Its Serverpod runner applied the DustLoop migration, and the phone and desktop dashboards and analytics have been checked in the App Studio preview. The full role walkthrough and cloud publication still need to be checked. Publishing to Serverpod Cloud happens from **Publish to Cloud** in App Studio when the user is ready.
