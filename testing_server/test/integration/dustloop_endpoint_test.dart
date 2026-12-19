@@ -321,10 +321,13 @@ void main() {
           'Proof checked',
         );
         expect(closed.status, 'closed');
-        expect(
-          (await endpoints.dustloop.analytics(official))['verifiedKg'],
-          95,
-        );
+        final chartTotals = await endpoints.dustloop.analytics(official);
+        expect(chartTotals['verifiedKg'], 95);
+        expect(chartTotals['measuredKg'], 100);
+        expect(chartTotals['status:closed:cases'], 1);
+        final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+        expect(chartTotals['day:$today:reports'], greaterThanOrEqualTo(1));
+        expect(chartTotals['day:$today:closures'], 1);
         final events = await endpoints.dustloop.events(reporter, report.id!);
         expect(events.last.toStatus, 'closed');
 

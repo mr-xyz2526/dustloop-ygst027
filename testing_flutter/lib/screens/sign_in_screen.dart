@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 
 import '../client.dart';
+import '../design_tokens.dart';
 
 class SignInScreen extends StatefulWidget {
   final Widget child;
@@ -41,24 +42,91 @@ class _SignInScreenState extends State<SignInScreen> {
 
     return _isSignedIn
         ? widget.child
-        : Center(
-            child: SignInWidget(
-              client: client,
-              onAuthenticated: () {
-                context.showSnackBar(
-                  message: 'User authenticated.',
-                  backgroundColor: colors.primaryContainer,
-                  foregroundColor: colors.onPrimaryContainer,
-                );
-              },
-              onError: (error) {
-                context.showSnackBar(
-                  message: 'Authentication failed: $error',
-                  backgroundColor: colors.errorContainer,
-                  foregroundColor: colors.onErrorContainer,
-                );
-              },
-            ),
+        : Stack(
+            children: [
+              Positioned(
+                top: -110,
+                right: -90,
+                child: Container(
+                  width: 290,
+                  height: 290,
+                  decoration: const BoxDecoration(
+                    color: DustColors.pale,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 500),
+                    child: SignInWidget(
+                      client: client,
+                      onAuthenticated: () {
+                        context.showSnackBar(
+                          message: 'Welcome to DustLoop.',
+                          backgroundColor: colors.primaryContainer,
+                          foregroundColor: colors.onPrimaryContainer,
+                        );
+                      },
+                      onError: (error) {
+                        context.showSnackBar(
+                          message: 'Authentication failed: $error',
+                          backgroundColor: colors.errorContainer,
+                          foregroundColor: colors.onErrorContainer,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 28,
+                left: 28,
+                right: 28,
+                child: SafeArea(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: DustColors.forest,
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: const Icon(
+                          Icons.eco_rounded,
+                          color: DustColors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 11),
+                      const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'DustLoop',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              color: DustColors.ink,
+                            ),
+                          ),
+                          Text(
+                            'REPORT  •  RECOVER  •  VERIFY',
+                            style: TextStyle(
+                              fontSize: 9,
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: DustColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           );
   }
 }

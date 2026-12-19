@@ -25,8 +25,10 @@ These codes are for a controlled hackathon demonstration. Replace them with mana
 6. As the official, inspect the after photo and receipt, then choose **Verify & close**. The analytics page adds the received weight to verified recovery only after this step. A closed case can be reopened with a reason; the old receipt stops counting until it is verified again. **Copy case ledger CSV** provides the case provenance.
 7. The official dashboard also has a clearly marked **simulated** camera candidate for human validation.
 
+The official analytics view shows a seven-day activity trend, verified material mix, case pipeline, report hotspots and verified recovery destinations. Crew measurements and verified receipts are displayed separately.
+
 ## Current limits
 
 There is no SMS provider, live camera feed, image-model key, road-routing provider or real municipal facility integration. Location can be entered as coordinates when browser location permission is unavailable. Route notes are estimates, not navigation. The app does not claim measured dust or emissions reduction.
 
-This project is the App Studio workspace at `D:\tesstingg\testing`. Its Serverpod runner applied the DustLoop migration, and the App Studio phone preview loaded the email sign-in screen after the transfer. The full role walkthrough and cloud publication still need to be checked. Publishing to Serverpod Cloud happens from **Publish to Cloud** in App Studio when the user is ready.
+This project is the App Studio workspace at `D:\tesstingg\testing`. Its Serverpod runner applied the DustLoop migration, and the phone and desktop dashboards and analytics have been checked in the App Studio preview. The full role walkthrough and cloud publication still need to be checked. Publishing to Serverpod Cloud happens from **Publish to Cloud** in App Studio when the user is ready.

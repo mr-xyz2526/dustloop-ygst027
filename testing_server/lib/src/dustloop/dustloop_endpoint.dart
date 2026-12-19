@@ -1003,6 +1003,7 @@ class DustloopEndpoint extends Endpoint {
   Future<Map<String, double>> analytics(Session s) async {
     await _require(s, {'official'});
     final all = await Incident.db.find(s);
+    final now = DateTime.now().toUtc();
     final closed = all.where((i) => i.status == 'closed').toList();
     final handoffs = await Handoff.db.find(s);
     final verifiedIds = closed.map((i) => i.id).toSet();
@@ -1016,8 +1017,8 @@ class DustloopEndpoint extends Endpoint {
       'overdue': all
           .where(
             (i) =>
-                i.status != 'closed' &&
-                DateTime.now().toUtc().difference(i.createdAt).inHours >= 24,
+                !['closed', 'duplicate', 'rejected'].contains(i.status) &&
+                now.difference(i.createdAt).inHours >= 24,
           )
           .length
           .toDouble(),
@@ -1025,6 +1026,7 @@ class DustloopEndpoint extends Endpoint {
       'cleanCdKg': 0,
       'ewasteKg': 0,
       'residualKg': 0,
+      'measuredKg': 0,
       'awaitingVerification': all
           .where((i) => i.status == 'awaiting_verification')
           .length
@@ -1033,7 +1035,19 @@ class DustloopEndpoint extends Endpoint {
     for (final incident in all) {
       final key = 'area:${incident.area}:reports';
       result[key] = (result[key] ?? 0) + 1;
+      final statusKey = 'status:${incident.status}:cases';
+      result[statusKey] = (result[statusKey] ?? 0) + 1;
+      final categoryKey = 'category:${incident.category}:reports';
+      result[categoryKey] = (result[categoryKey] ?? 0) + 1;
+      final day = incident.createdAt.toUtc().toIso8601String().substring(0, 10);
+      final dayKey = 'day:$day:reports';
+      result[dayKey] = (result[dayKey] ?? 0) + 1;
     }
+    final lots = await MaterialLot.db.find(s);
+    result['measuredKg'] = lots.fold<double>(
+      0,
+      (sum, lot) => sum + lot.measuredKg,
+    );
     final facilitiesById = {
       for (final f in await Facility.db.find(s)) f.id: f.name,
     };
@@ -1057,6 +1071,11 @@ class DustloopEndpoint extends Endpoint {
     final byIncident = <int, List<CaseEvent>>{};
     for (final event in events) {
       byIncident.putIfAbsent(event.incidentId, () => []).add(event);
+      if (event.toStatus == 'closed') {
+        final day = event.createdAt.toUtc().toIso8601String().substring(0, 10);
+        final key = 'day:$day:closures';
+        result[key] = (result[key] ?? 0) + 1;
+      }
     }
     var reviewHours = 0.0, reviewCount = 0;
     var containmentHours = 0.0, containmentCount = 0;

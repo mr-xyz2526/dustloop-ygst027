@@ -8,6 +8,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 
 import 'client.dart';
+import 'dashboard_views.dart';
+import 'design_tokens.dart';
 
 class DustLoopHome extends StatefulWidget {
   const DustLoopHome({super.key});
@@ -92,7 +94,48 @@ class _DustLoopHomeState extends State<DustLoopHome> {
     final official = role == 'official';
     return Scaffold(
       appBar: AppBar(
-        title: const Text('DustLoop  •  Code Maniacs'),
+        toolbarHeight: 68,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: DustColors.forest,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Icon(
+                Icons.eco_rounded,
+                color: DustColors.white,
+                size: 21,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'DustLoop',
+                  style: TextStyle(
+                    color: DustColors.ink,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  'CODE MANIACS · YGST027',
+                  style: TextStyle(
+                    color: DustColors.muted,
+                    fontSize: 9,
+                    letterSpacing: .6,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             onPressed: showNotifications,
@@ -190,6 +233,8 @@ class _DustLoopHomeState extends State<DustLoopHome> {
       floatingActionButton: role == 'public' && !busy
           ? FloatingActionButton.extended(
               onPressed: report,
+              backgroundColor: DustColors.forest,
+              foregroundColor: DustColors.white,
               icon: const Icon(Icons.add_a_photo_outlined),
               label: const Text('Report debris'),
             )
@@ -197,284 +242,63 @@ class _DustLoopHomeState extends State<DustLoopHome> {
     );
   }
 
-  Widget dashboard() => RefreshIndicator(
+  Widget dashboard() => DustDashboard(
+    role: role,
+    cases: cases,
+    cameras: cameras,
+    totals: totals,
     onRefresh: reload,
-    child: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          role == 'official'
-              ? 'Operations dashboard'
-              : role == 'crew'
-              ? 'Assigned jobs'
-              : role == 'partner'
-              ? 'Expected handoffs'
-              : 'My reports',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        Text(
-          role == 'official'
-              ? 'Officials approve dispatch and verified closure.'
-              : role == 'public'
-              ? 'Track your report from review to verified recovery.'
-              : role == 'crew'
-              ? 'Record arrival, dust control and measured collection.'
-              : 'Confirm what the demonstration facility received.',
-        ),
-        const SizedBox(height: 20),
-        if (role == 'official') ...[
-          Wrap(
-            spacing: 12,
-            children: [
-              stat('Open', totals['open'] ?? 0),
-              stat('Overdue', totals['overdue'] ?? 0),
-              stat('Verified kg', totals['verifiedKg'] ?? 0),
-            ],
-          ),
-          caseSection(
-            'Public reports awaiting review',
-            cases
-                .where(
-                  (i) => [
-                    'under_review',
-                    'needs_information',
-                    'reopened',
-                  ].contains(i.status),
-                )
-                .toList(),
-          ),
-          caseSection(
-            'Agent proposals awaiting approval',
-            cases.where((i) => i.status == 'approved').toList(),
-          ),
-          Text(
-            'Camera candidates awaiting validation',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const Text('Simulated example only. No live camera is connected.'),
-          ...cameras
-              .where((c) => c.status == 'pending')
-              .map(
-                (c) => Card(
-                  child: ListTile(
-                    title: Text(c.sourceName),
-                    subtitle: Text(
-                      'SIMULATED • ${c.area} • ${c.observedAt.toLocal()}',
-                    ),
-                    trailing: FilledButton.tonal(
-                      onPressed: () => save(() async {
-                        await client.dustloop.validateCamera(c.id!);
-                      }),
-                      child: const Text('Validate'),
-                    ),
-                  ),
-                ),
-              ),
-          const SizedBox(height: 20),
-          caseSection(
-            'Approved and active jobs',
-            cases
-                .where(
-                  (i) => ![
-                    'under_review',
-                    'needs_information',
-                    'reopened',
-                    'approved',
-                  ].contains(i.status),
-                )
-                .toList(),
-          ),
-        ] else
-          caseSection(
-            role == 'public' ? 'My reports' : 'Jobs and handoffs',
-            cases,
-          ),
-        const SizedBox(height: 72),
-      ],
-    ),
+    onCase: detail,
+    onCamera: (candidate) {
+      save(() async {
+        await client.dustloop.validateCamera(candidate.id!);
+      });
+    },
   );
 
-  Widget stat(String label, double count) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: SizedBox(
-        width: 130,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              count.toStringAsFixed(count % 1 == 0 ? 0 : 1),
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            Text(label),
-          ],
-        ),
-      ),
-    ),
+  Widget analytics() => DustAnalytics(
+    totals: totals,
+    onRefresh: reload,
+    onCopyLedger: () {
+      save(() async {
+        final csv = await client.dustloop.exportLedgerCsv();
+        await Clipboard.setData(ClipboardData(text: csv));
+      });
+    },
   );
 
-  Widget caseSection(String title, List<Incident> items) => Padding(
-    padding: const EdgeInsets.only(bottom: 24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge),
-        if (items.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(18),
-              child: Text('Nothing here yet.'),
-            ),
-          ),
-        ...items.map(
-          (i) => Card(
-            child: ListTile(
-              onTap: () => detail(i),
-              leading: CircleAvatar(child: Text('${i.id}')),
-              title: Text(
-                i.description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                '${i.area} • ${i.status.replaceAll('_', ' ')} • ${i.category}',
-              ),
-              trailing: role == 'official'
-                  ? Chip(label: Text('P${i.priority}'))
-                  : const Icon(Icons.chevron_right),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget analytics() => ListView(
-    padding: const EdgeInsets.all(20),
-    children: [
-      Text(
-        'Material analytics',
-        style: Theme.of(context).textTheme.headlineMedium,
-      ),
-      const Text(
-        'Verified recovery counts only partner receipts on cases an official closed.',
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () => save(() async {
-            final csv = await client.dustloop.exportLedgerCsv();
-            await Clipboard.setData(ClipboardData(text: csv));
-          }),
-          icon: const Icon(Icons.copy_all_outlined),
-          label: const Text('Copy case ledger CSV'),
-        ),
-      ),
-      const SizedBox(height: 16),
-      Wrap(
-        spacing: 12,
-        children: [
-          stat('Reports', totals['reports'] ?? 0),
-          stat('Closed', totals['closed'] ?? 0),
-          stat('Verified kg', totals['verifiedKg'] ?? 0),
-          stat('Clean C&D kg', totals['cleanCdKg'] ?? 0),
-          stat('E-waste kg', totals['ewasteKg'] ?? 0),
-          stat('Residual kg', totals['residualKg'] ?? 0),
-          stat('Awaiting verification', totals['awaitingVerification'] ?? 0),
-          stat('Avg review hours', totals['avgReviewHours'] ?? 0),
-          stat('Avg containment hours', totals['avgContainmentHours'] ?? 0),
-        ],
-      ),
-      const SizedBox(height: 16),
-      Text(
-        'Areas for investigation',
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      ...totals.entries
-          .where((e) => e.key.startsWith('area:') && e.key.endsWith(':reports'))
-          .map((e) {
-            final area = e.key.substring(5, e.key.length - 8);
-            return ListTile(
-              title: Text(area),
-              subtitle: Text('${e.value.toInt()} reports'),
-              trailing: Text(
-                '${(totals['area:$area:verifiedKg'] ?? 0).toStringAsFixed(1)} verified kg',
-              ),
-            );
-          }),
-      Text(
-        'Verified destinations',
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      ...totals.entries
-          .where((e) => e.key.startsWith('destination:'))
-          .map(
-            (e) => ListTile(
-              title: Text(e.key.substring(12, e.key.length - 11)),
-              trailing: Text('${e.value.toStringAsFixed(1)} kg'),
-            ),
-          ),
-      const Text('Report counts are not measured dust or emissions reduction.'),
-    ],
-  );
-
-  Widget resources() => ListView(
-    padding: const EdgeInsets.all(20),
-    children: [
-      Text(
-        'Workers & resources',
-        style: Theme.of(context).textTheme.headlineMedium,
-      ),
-      const Text(
-        'Fictional demo crews and facilities. Configure real partners before a pilot.',
-      ),
-      FilledButton.tonalIcon(
-        onPressed: () => editCrew(),
-        icon: const Icon(Icons.add),
-        label: const Text('Add crew'),
-      ),
-      ...crews.map(
-        (c) => Card(
-          child: ListTile(
-            title: Text(c.name),
-            subtitle: Text('${c.area} • ${c.skills} • ${c.capacityKg} kg'),
-            trailing: IconButton(
-              onPressed: () => editCrew(c),
-              icon: const Icon(Icons.edit),
-            ),
-          ),
-        ),
-      ),
-      FilledButton.tonalIcon(
-        onPressed: () => editFacility(),
-        icon: const Icon(Icons.add),
-        label: const Text('Add facility'),
-      ),
-      ...facilities.map(
-        (f) => Card(
-          child: ListTile(
-            title: Text(f.name),
-            subtitle: Text('${f.area} • ${f.acceptedStreams} • DEMO'),
-            trailing: IconButton(
-              onPressed: () => editFacility(f),
-              icon: const Icon(Icons.edit),
-            ),
-          ),
-        ),
-      ),
-    ],
+  Widget resources() => DustResources(
+    crews: crews,
+    facilities: facilities,
+    onEditCrew: editCrew,
+    onEditFacility: editFacility,
+    onRefresh: reload,
   );
 
   Future<void> roleCode() async {
-    final name = TextEditingController();
+    var selectedRole = 'official';
     final code = TextEditingController();
     final yes = await ask('Demo staff access', [
-      field(name, 'Role: official, crew or partner'),
+      const Text(
+        'Use a separate email address for each staff role. Sign out before switching roles.',
+        style: TextStyle(color: DustColors.muted),
+      ),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        initialValue: selectedRole,
+        decoration: const InputDecoration(labelText: 'Staff role'),
+        items: const [
+          DropdownMenuItem(value: 'official', child: Text('Official')),
+          DropdownMenuItem(value: 'crew', child: Text('Crew lead')),
+          DropdownMenuItem(value: 'partner', child: Text('Recovery partner')),
+        ],
+        onChanged: (value) => selectedRole = value ?? 'official',
+      ),
       field(code, 'Demo access code'),
     ], 'Continue');
     if (yes)
       await save(() async {
-        await client.dustloop.claimDemoRole(name.text.trim(), code.text.trim());
+        await client.dustloop.claimDemoRole(selectedRole, code.text.trim());
         page = 0;
       });
   }
@@ -1262,12 +1086,25 @@ class _DustLoopHomeState extends State<DustLoopHome> {
     );
     final tools = TextEditingController(text: old?.tools ?? 'sprayer,gloves');
     final capacity = TextEditingController(text: '${old?.capacityKg ?? 500}');
+    var available = old?.available ?? true;
     final yes = await ask('Crew details', [
       field(name, 'Name'),
       field(area, 'Area'),
       field(skills, 'Skills (comma separated)'),
       field(tools, 'Tools (comma separated)'),
       field(capacity, 'Capacity kg', keyboard: TextInputType.number),
+      DropdownButtonFormField<bool>(
+        initialValue: available,
+        decoration: const InputDecoration(labelText: 'Availability'),
+        items: const [
+          DropdownMenuItem(
+            value: true,
+            child: Text('Available for assignment'),
+          ),
+          DropdownMenuItem(value: false, child: Text('Paused')),
+        ],
+        onChanged: (value) => available = value ?? true,
+      ),
     ], 'Save');
     if (yes)
       await save(() async {
@@ -1278,7 +1115,7 @@ class _DustLoopHomeState extends State<DustLoopHome> {
           skills.text,
           tools.text,
           double.parse(capacity.text),
-          true,
+          available,
         );
       });
   }
@@ -1289,10 +1126,20 @@ class _DustLoopHomeState extends State<DustLoopHome> {
     final streams = TextEditingController(
       text: old?.acceptedStreams ?? 'clean_cd',
     );
+    var available = old?.available ?? true;
     final yes = await ask('Facility details', [
       field(name, 'Name'),
       field(area, 'Area'),
       field(streams, 'Accepted streams (comma separated)'),
+      DropdownButtonFormField<bool>(
+        initialValue: available,
+        decoration: const InputDecoration(labelText: 'Availability'),
+        items: const [
+          DropdownMenuItem(value: true, child: Text('Receiving material')),
+          DropdownMenuItem(value: false, child: Text('Paused')),
+        ],
+        onChanged: (value) => available = value ?? true,
+      ),
     ], 'Save');
     if (yes)
       await save(() async {
@@ -1301,7 +1148,7 @@ class _DustLoopHomeState extends State<DustLoopHome> {
           name.text,
           area.text,
           streams.text,
-          true,
+          available,
         );
       });
   }
