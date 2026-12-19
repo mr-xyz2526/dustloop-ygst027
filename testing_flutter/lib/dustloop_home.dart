@@ -155,9 +155,14 @@ class _DustLoopHomeState extends State<DustLoopHome> {
             },
             itemBuilder: (_) => [
               PopupMenuItem(enabled: false, child: Text('Role: $role')),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'code',
-                child: Text('Enter demo role code'),
+                enabled: role == 'public' && !busy,
+                child: Text(
+                  role == 'public'
+                      ? 'Enter demo role code'
+                      : 'To change role, sign out first',
+                ),
               ),
               const PopupMenuItem(value: 'out', child: Text('Sign out')),
             ],
