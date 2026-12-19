@@ -1,0 +1,32 @@
+# DustLoop — Code Maniacs (YGST027)
+
+DustLoop is a Flutter and Serverpod hackathon prototype for tracking debris from a public report through official review, crew collection, partner receipt and verified recovery. It uses PostgreSQL, Serverpod's built-in email authentication and private evidence storage.
+
+## Demo roles
+
+Each participant signs in with a separate email address. In local development, the email verification code appears in the Serverpod log in App Studio. After sign-in, open the account menu and choose **Enter demo role code**.
+
+| Role | Code |
+| --- | --- |
+| Public reporter | No code; the default role |
+| Official | `DUST-OFFICIAL-027` |
+| Crew lead | `DUST-CREW-027` |
+| Recovery partner | `DUST-PARTNER-027` |
+
+These codes are for a controlled hackathon demonstration. Replace them with managed staff accounts before real public use.
+
+## Walk through a case
+
+1. As a public reporter, choose **Report debris**, add a photo, description, area and location, and submit. My Reports displays the tracking number and event history. The image model is not configured, so the material starts as unknown and stays in official review.
+2. As an official, open the new case, inspect the photo, priority explanation and nearby-case warning, and choose **Review**. Classify the material and approve it or record a reason for requesting information, marking a duplicate, rejecting or holding unsafe material.
+3. Open the approved case, inspect the crew and destination proposal, then approve or change the assignment. Demo crews and facilities are fictional.
+4. As the crew lead, accept the job, mark arrival, then record items, dust controls, measured weight and an after photo. If material is unsafe, place it on hold for official review. If the material type changes at collection, the official can change the destination before receipt.
+5. As the recovery partner, enter the received weight and a receipt reference.
+6. As the official, inspect the after photo and receipt, then choose **Verify & close**. The analytics page adds the received weight to verified recovery only after this step. A closed case can be reopened with a reason; the old receipt stops counting until it is verified again. **Copy case ledger CSV** provides the case provenance.
+7. The official dashboard also has a clearly marked **simulated** camera candidate for human validation.
+
+## Current limits
+
+There is no SMS provider, live camera feed, image-model key, road-routing provider or real municipal facility integration. Location can be entered as coordinates when browser location permission is unavailable. Route notes are estimates, not navigation. The app does not claim measured dust or emissions reduction.
+
+This project is the App Studio workspace at `D:\tesstingg\testing`. Its Serverpod runner applied the DustLoop migration, and the App Studio phone preview loaded the email sign-in screen after the transfer. The full role walkthrough and cloud publication still need to be checked. Publishing to Serverpod Cloud happens from **Publish to Cloud** in App Studio when the user is ready.

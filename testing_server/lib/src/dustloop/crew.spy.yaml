@@ -1,0 +1,10 @@
+class: Crew
+table: crew
+fields:
+  name: String
+  area: String
+  skills: String
+  tools: String
+  capacityKg: double
+  available: bool
+  leadAuthId: String?

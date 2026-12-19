@@ -1,0 +1,6 @@
+class: AssignmentSuggestion
+fields:
+  crewId: int?
+  facilityId: int?
+  explanation: String
+  routeNote: String

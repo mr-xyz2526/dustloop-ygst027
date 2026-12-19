@@ -1,0 +1,9 @@
+class: CaseEvent
+table: case_event
+fields:
+  incidentId: int
+  actorId: String
+  fromStatus: String
+  toStatus: String
+  reason: String
+  createdAt: DateTime

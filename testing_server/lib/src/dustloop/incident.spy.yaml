@@ -1,0 +1,23 @@
+class: Incident
+table: incident
+fields:
+  ownerId: String
+  source: String
+  description: String
+  area: String
+  latitude: double
+  longitude: double
+  photoPath: String?
+  status: String
+  category: String
+  sizeBand: String
+  confidence: double?
+  modelVersion: String?
+  flags: String
+  priority: int
+  priorityReason: String
+  duplicateOfId: int?
+  crewId: int?
+  facilityId: int?
+  createdAt: DateTime
+  updatedAt: DateTime

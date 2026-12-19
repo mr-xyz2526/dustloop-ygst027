@@ -1,0 +1,32 @@
+# Files and directories created by pub
+.dart_tool/
+.packages
+
+# Pubspec overrides
+pubspec_overrides.yaml
+
+# Agents
+.dart_skills/
+.agents/
+.claude/
+.gemini/
+.cursor/
+.vscode/mcp.json
+.codex/
+.mcp.json
+
+# Serverpod Cloud CLI
+.scloud/
+
+# Serverpod App Studio: this machine's preview address and screenshots
+.appstudio/preview.json
+.appstudio/screenshots/
+
+# Local App Studio and editor state
+.appstudio/
+.config/
+.vscode/
+
+# The starter Docker Compose file contains machine-specific database passwords.
+# DustLoop uses Serverpod's embedded PostgreSQL locally.
+testing_server/docker-compose.yaml

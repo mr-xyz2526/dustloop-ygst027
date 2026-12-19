@@ -1,0 +1,11 @@
+class: CameraCandidate
+table: camera_candidate
+fields:
+  sourceName: String
+  area: String
+  latitude: double
+  longitude: double
+  observedAt: DateTime
+  status: String
+  simulated: bool
+  incidentId: int?

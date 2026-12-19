@@ -1,0 +1,8 @@
+class: DustNotification
+table: dust_notification
+fields:
+  userId: String
+  incidentId: int
+  message: String
+  createdAt: DateTime
+  isRead: bool

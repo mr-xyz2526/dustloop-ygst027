@@ -1,0 +1,11 @@
+class: RoleProfile
+table: role_profile
+fields:
+  authId: String
+  role: String
+  displayName: String
+  createdAt: DateTime
+indexes:
+  role_profile_auth_idx:
+    fields: authId
+    unique: true

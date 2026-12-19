@@ -1,0 +1,10 @@
+class: Handoff
+table: handoff
+fields:
+  incidentId: int
+  facilityId: int
+  category: String
+  receivedKg: double
+  receiptReference: String
+  receiptPhotoPath: String?
+  receivedAt: DateTime

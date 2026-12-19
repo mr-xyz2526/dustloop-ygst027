@@ -1,0 +1,9 @@
+class: Assignment
+table: assignment
+fields:
+  incidentId: int
+  crewId: int
+  facilityId: int
+  status: String
+  routeNote: String
+  createdAt: DateTime

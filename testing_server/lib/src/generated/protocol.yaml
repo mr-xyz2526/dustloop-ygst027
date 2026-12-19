@@ -1,0 +1,49 @@
+emailIdp:
+  - startOtpLogin:
+  - verifyOtpLoginCode:
+  - finishOtpLogin:
+  - finishOtpRegistration:
+  - login:
+  - startRegistration:
+  - verifyRegistrationCode:
+  - finishRegistration:
+  - startPasswordReset:
+  - verifyPasswordResetCode:
+  - finishPasswordReset:
+  - hasAccount:
+jwtRefresh:
+  - refreshAccessToken:
+dustloop:
+  - profile:
+  - claimDemoRole:
+  - seedDemo:
+  - submit:
+  - incidents:
+  - incident:
+  - events:
+  - notifications:
+  - markNotificationRead:
+  - lots:
+  - handoff:
+  - photoUrl:
+  - uploadDescription:
+  - verifyUpload:
+  - addInformation:
+  - review:
+  - suggest:
+  - crews:
+  - facilities:
+  - saveCrew:
+  - saveFacility:
+  - assign:
+  - crewAction:
+  - collect:
+  - receive:
+  - close:
+  - reopen:
+  - cameraCandidates:
+  - validateCamera:
+  - analytics:
+  - exportLedgerCsv:
+greeting:
+  - hello:

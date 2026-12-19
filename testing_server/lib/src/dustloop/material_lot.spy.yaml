@@ -1,0 +1,10 @@
+class: MaterialLot
+table: material_lot
+fields:
+  incidentId: int
+  category: String
+  items: String
+  measuredKg: double
+  dustControl: String
+  afterPhotoPath: String?
+  recordedAt: DateTime

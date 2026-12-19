@@ -1,0 +1,8 @@
+class: Facility
+table: facility
+fields:
+  name: String
+  area: String
+  acceptedStreams: String
+  available: bool
+  demo: bool

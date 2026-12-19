@@ -1,0 +1,6 @@
+class: Asset
+table: asset
+fields:
+  crewId: int
+  kind: String
+  label: String
