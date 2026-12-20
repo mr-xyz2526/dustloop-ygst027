@@ -10,6 +10,7 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 import 'client.dart';
 import 'dashboard_views.dart';
 import 'design_tokens.dart';
+import 'road_route_map.dart';
 
 class DustLoopHome extends StatefulWidget {
   const DustLoopHome({super.key});
@@ -28,6 +29,7 @@ class _DustLoopHomeState extends State<DustLoopHome> {
   bool busy = true;
   String? error;
   int page = 0;
+  String worklistSort = 'Priority';
   String get role => user?.role ?? 'public';
 
   @override
@@ -38,7 +40,8 @@ class _DustLoopHomeState extends State<DustLoopHome> {
 
   Future<void> reload() async {
     setState(() {
-      busy = true;
+      // Keep the current page visible while refreshing existing data.
+      busy = user == null;
       error = null;
     });
     try {
@@ -87,11 +90,17 @@ class _DustLoopHomeState extends State<DustLoopHome> {
         busy = false;
       });
     } catch (e) {
-      if (mounted)
+      if (mounted) {
+        if (user != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not refresh: $e')),
+          );
+        }
         setState(() {
           busy = false;
-          error = '$e';
+          if (user == null) error = '$e';
         });
+      }
     }
   }
 
@@ -281,9 +290,12 @@ class _DustLoopHomeState extends State<DustLoopHome> {
         ? crews.where((crew) => crew.leadAuthId == user?.authId).firstOrNull
         : null,
     assignmentHints: assignmentHints,
+    worklistSort: worklistSort,
+    onWorklistSort: (value) => setState(() => worklistSort = value),
     onRefresh: reload,
     onCase: detail,
     onTaskAction: taskAction,
+    onRoute: getRoadDirections,
     onCamera: (candidate) {
       save(() async {
         await client.dustloop.validateCamera(candidate.id!);
@@ -309,6 +321,111 @@ class _DustLoopHomeState extends State<DustLoopHome> {
       await receive(item);
     } else {
       await detail(item);
+    }
+  }
+
+  Future<void> getRoadDirections(Incident item) async {
+    final shareLocation = await ask(
+      'Get road directions?',
+      [
+        const Text(
+          'DustLoop will send your current location and this report’s coordinates to the OSRM demo routing service to calculate a driving route. Your starting location is not saved in DustLoop.',
+          style: TextStyle(color: DustColors.muted, height: 1.4),
+        ),
+      ],
+      'Share location & route',
+    );
+    if (!shareLocation || !mounted) return;
+
+    double? latitude;
+    double? longitude;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw Exception('Location services are turned off');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('Location permission was not granted');
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      latitude = position.latitude;
+      longitude = position.longitude;
+    } catch (error) {
+      final lat = TextEditingController();
+      final lng = TextEditingController();
+      final entered = await ask(
+        'Enter your starting coordinates',
+        [
+          Text('Could not read device location: $error'),
+          field(lat, 'Starting latitude', keyboard: TextInputType.number),
+          field(lng, 'Starting longitude', keyboard: TextInputType.number),
+        ],
+        'Use coordinates',
+      );
+      if (!entered || !mounted) return;
+      latitude = double.tryParse(lat.text.trim());
+      longitude = double.tryParse(lng.text.trim());
+      lat.dispose();
+      lng.dispose();
+      final startLatitude = latitude;
+      final startLongitude = longitude;
+      if (startLatitude == null ||
+          startLongitude == null ||
+          !startLatitude.isFinite ||
+          !startLongitude.isFinite ||
+          startLatitude < -90 ||
+          startLatitude > 90 ||
+          startLongitude < -180 ||
+          startLongitude > 180) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter valid latitude and longitude')),
+        );
+        return;
+      }
+    }
+
+    try {
+      final startLatitude = latitude;
+      final startLongitude = longitude;
+      if (startLatitude == null || startLongitude == null) return;
+      final routeJson = await client.dustloop.roadRoute(
+        item.id!,
+        startLatitude,
+        startLongitude,
+      );
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Road route to DL-${item.id}'),
+          content: SizedBox(
+            width: 620,
+            height: MediaQuery.sizeOf(ctx).height * .7,
+            child: RoadRouteMap(routeJson: routeJson),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not calculate route: $error')),
+        );
+      }
     }
   }
 

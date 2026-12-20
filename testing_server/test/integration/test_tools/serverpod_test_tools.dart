@@ -1227,6 +1227,43 @@ class _DustloopEndpoint {
     });
   }
 
+  _ida.Future<String> roadRoute(
+    _ist.TestSessionBuilder sessionBuilder,
+    int incidentId,
+    double originLatitude,
+    double originLongitude,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'dustloop',
+            method: 'roadRoute',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'dustloop',
+          methodName: 'roadRoute',
+          parameters: _ist.testObjectToJson({
+            'incidentId': incidentId,
+            'originLatitude': originLatitude,
+            'originLongitude': originLongitude,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<List<_inqyt1me.Crew>> crews(
     _ist.TestSessionBuilder sessionBuilder,
   ) async {

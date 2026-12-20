@@ -721,6 +721,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['id'],
                   ),
         ),
+        'roadRoute': _is.MethodConnector(
+          name: 'roadRoute',
+          params: {
+            'incidentId': _is.ParameterDescription(
+              name: 'incidentId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'originLatitude': _is.ParameterDescription(
+              name: 'originLatitude',
+              type: _is.getType<double>(),
+              nullable: false,
+            ),
+            'originLongitude': _is.ParameterDescription(
+              name: 'originLongitude',
+              type: _is.getType<double>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['dustloop'] as _iv40hoi4.DustloopEndpoint)
+                  .roadRoute(
+                    session,
+                    params['incidentId'],
+                    params['originLatitude'],
+                    params['originLongitude'],
+                  ),
+        ),
         'crews': _is.MethodConnector(
           name: 'crews',
           params: {},

@@ -16,10 +16,13 @@ class DustDashboard extends StatelessWidget {
     required this.onCase,
     required this.onCamera,
     this.onTaskAction,
+    this.onRoute,
     this.facilities = const [],
     this.crews = const [],
     this.myCrew,
     this.assignmentHints = const {},
+    this.worklistSort = 'Priority',
+    this.onWorklistSort,
   });
 
   final String role;
@@ -30,10 +33,13 @@ class DustDashboard extends StatelessWidget {
   final void Function(Incident) onCase;
   final void Function(CameraCandidate) onCamera;
   final Future<void> Function(Incident)? onTaskAction;
+  final Future<void> Function(Incident)? onRoute;
   final List<Facility> facilities;
   final List<Crew> crews;
   final Crew? myCrew;
   final Map<int, AssignmentSuggestion> assignmentHints;
+  final String worklistSort;
+  final ValueChanged<String>? onWorklistSort;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -252,14 +258,34 @@ class DustDashboard extends StatelessWidget {
 
   Widget _fieldWorklist(BuildContext context, bool wide) {
     final isCrew = role == 'crew';
-    final ready = cases
+    final sortedCases = [...cases]
+      ..sort((a, b) {
+        switch (worklistSort) {
+          case 'Newest':
+            return b.createdAt.compareTo(a.createdAt);
+          case 'Oldest':
+            return a.createdAt.compareTo(b.createdAt);
+          case 'Area':
+            final byArea = a.area.toLowerCase().compareTo(b.area.toLowerCase());
+            return byArea != 0 ? byArea : b.priority.compareTo(a.priority);
+          case 'Status':
+            final byStatus = a.status.compareTo(b.status);
+            return byStatus != 0 ? byStatus : b.priority.compareTo(a.priority);
+          default:
+            final byPriority = b.priority.compareTo(a.priority);
+            return byPriority != 0
+                ? byPriority
+                : a.createdAt.compareTo(b.createdAt);
+        }
+      });
+    final ready = sortedCases
         .where(
           (item) => isCrew
               ? ['assigned', 'crew_accepted', 'on_site'].contains(item.status)
               : item.status == 'collected',
         )
         .toList();
-    final later = cases.where((item) => !ready.contains(item)).toList();
+    final later = sortedCases.where((item) => !ready.contains(item)).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -269,6 +295,23 @@ class DustDashboard extends StatelessWidget {
           isCrew
               ? '${myCrew?.name ?? 'Your crew'} • ${myCrew?.skills.replaceAll(',', ', ') ?? 'waiting for a crew link'}'
               : 'Collected loads waiting for your receipt',
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: DropdownButton<String>(
+            value: worklistSort,
+            onChanged: (value) {
+              if (value != null) onWorklistSort?.call(value);
+            },
+            items: const ['Priority', 'Newest', 'Oldest', 'Area', 'Status']
+                .map(
+                  (value) => DropdownMenuItem(
+                    value: value,
+                    child: Text('Sort: $value'),
+                  ),
+                )
+                .toList(),
+          ),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -414,6 +457,18 @@ class DustDashboard extends StatelessWidget {
                                   : Icons.receipt_long_outlined,
                             ),
                             label: Text(_taskLabel(item)!),
+                          ),
+                        if (role == 'crew' &&
+                            [
+                              'assigned',
+                              'crew_accepted',
+                              'on_site',
+                            ].contains(item.status) &&
+                            onRoute != null)
+                          OutlinedButton.icon(
+                            onPressed: () => onRoute!(item),
+                            icon: const Icon(Icons.map_outlined, size: 18),
+                            label: const Text('Get directions'),
                           ),
                         OutlinedButton(
                           onPressed: () => onCase(item),
@@ -822,6 +877,28 @@ class DustAnalytics extends StatelessWidget {
               )
               .toList()
             ..sort((a, b) => b.value.compareTo(a.value));
+      final priorities = [
+        DustChartPoint(
+          'Critical · 75–100',
+          totals['priority:critical:cases'] ?? 0,
+          const Color(0xFFB44936),
+        ),
+        DustChartPoint(
+          'High · 50–74',
+          totals['priority:high:cases'] ?? 0,
+          DustColors.warning,
+        ),
+        DustChartPoint(
+          'Moderate · 25–49',
+          totals['priority:moderate:cases'] ?? 0,
+          DustColors.green,
+        ),
+        DustChartPoint(
+          'Routine · 0–24',
+          totals['priority:routine:cases'] ?? 0,
+          DustColors.leaf,
+        ),
+      ];
       final areas =
           totals.entries
               .where(
@@ -879,6 +956,12 @@ class DustAnalytics extends StatelessWidget {
         'Case pipeline',
         'Current status of every report',
         DustBarChart(points: statuses, unit: 'cases'),
+      );
+      final priority = _chartCard(
+        context,
+        'Priority distribution',
+        'Open and closed reports grouped by recorded priority score',
+        DustBarChart(points: priorities, unit: 'cases'),
       );
       final hotspots = _chartCard(
         context,
@@ -956,6 +1039,9 @@ class DustAnalytics extends StatelessWidget {
                 closures: closures,
               ),
             ),
+            const SizedBox(height: 14),
+            priority,
+            const SizedBox(height: 14),
             const SizedBox(height: 16),
             if (wide) ...[
               Row(

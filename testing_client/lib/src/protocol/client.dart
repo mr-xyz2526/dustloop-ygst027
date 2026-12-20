@@ -540,6 +540,22 @@ class EndpointDustloop extends _isc.EndpointRef {
         {'id': id},
       );
 
+  /// Gets a road route from the signed-in crew member to its assigned site.
+  /// The origin is used for this response only and is not stored.
+  _ida.Future<String> roadRoute(
+    int incidentId,
+    double originLatitude,
+    double originLongitude,
+  ) => caller.callServerEndpoint<String>(
+    'dustloop',
+    'roadRoute',
+    {
+      'incidentId': incidentId,
+      'originLatitude': originLatitude,
+      'originLongitude': originLongitude,
+    },
+  );
+
   _ida.Future<List<_ikxw7n2e.Crew>> crews() =>
       caller.callServerEndpoint<List<_ikxw7n2e.Crew>>(
         'dustloop',

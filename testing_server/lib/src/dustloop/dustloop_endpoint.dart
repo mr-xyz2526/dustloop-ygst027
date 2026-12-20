@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 import '../generated/protocol.dart';
@@ -6,6 +9,7 @@ import 'priority.dart';
 
 /// The hackathon workflow. Every public method checks the authenticated role.
 class DustloopEndpoint extends Endpoint {
+  static DateTime? _lastRoadRouteRequestAt;
   @override
   bool get requireLogin => true;
 
@@ -663,8 +667,113 @@ class DustloopEndpoint extends Endpoint {
           '${crew == null ? 'No signed-in crew lead has matching area, skill, tools and capacity' : '${crew.name}: area, skill, tools and capacity match; ${workload(crew)} active jobs'}; '
           '${facility == null ? 'no receiving facility' : '${facility.name} accepts ${item.category}'}',
       routeNote:
-          'Straight-line location estimate only; road routing is not configured',
+          'The assigned crew can request driving directions from its current location.',
     );
+  }
+
+  /// Gets a road route from the signed-in crew member to its assigned site.
+  /// The origin is used for this response only and is not stored.
+  Future<String> roadRoute(
+    Session s,
+    int incidentId,
+    double originLatitude,
+    double originLongitude,
+  ) async {
+    await _require(s, {'crew'});
+    final now = DateTime.now().toUtc();
+    final lastRequest = _lastRoadRouteRequestAt;
+    if (lastRequest != null &&
+        now.difference(lastRequest).inMilliseconds < 1000) {
+      throw Exception('Please wait a moment before requesting another route');
+    }
+    _lastRoadRouteRequestAt = now;
+    if (![originLatitude, originLongitude].every((value) => value.isFinite) ||
+        originLatitude < -90 ||
+        originLatitude > 90 ||
+        originLongitude < -180 ||
+        originLongitude > 180) {
+      throw Exception('Your current location is invalid');
+    }
+    final item = await incident(s, incidentId);
+    if (!['assigned', 'crew_accepted', 'on_site'].contains(item.status)) {
+      throw Exception('Driving directions are available for active crew jobs');
+    }
+    final response = await http
+        .get(
+          Uri.https(
+            'router.project-osrm.org',
+            '/route/v1/driving/'
+                '$originLongitude,$originLatitude;'
+                '${item.longitude},${item.latitude}',
+            {
+              'overview': 'full',
+              'geometries': 'geojson',
+              'steps': 'true',
+              'alternatives': 'false',
+            },
+          ),
+          headers: {'User-Agent': 'DustLoop-YGST027/1.0'},
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Driving directions are temporarily unavailable. Try again later.',
+      );
+    }
+    final payload = jsonDecode(response.body);
+    if (payload is! Map || payload['code'] != 'Ok') {
+      throw Exception('No drivable route was found between you and the site');
+    }
+    final routes = payload['routes'];
+    if (routes is! List || routes.isEmpty || routes.first is! Map) {
+      throw Exception('The routing service returned no road route');
+    }
+    final route = routes.first as Map;
+    final geometry = route['geometry'];
+    if (geometry is! Map || geometry['coordinates'] is! List) {
+      throw Exception('The routing service returned an invalid road route');
+    }
+    final coordinates = (geometry['coordinates'] as List)
+        .whereType<List>()
+        .where((pair) => pair.length >= 2 && pair[0] is num && pair[1] is num)
+        .map((pair) => [pair[1], pair[0]])
+        .toList();
+    if (coordinates.length < 2) {
+      throw Exception('The routing service returned an incomplete road route');
+    }
+    final legs = route['legs'] is List ? route['legs'] as List : const [];
+    final steps = <Map<String, Object>>[];
+    for (final leg in legs.whereType<Map>()) {
+      final legSteps = leg['steps'];
+      if (legSteps is! List) continue;
+      for (final step in legSteps.whereType<Map>()) {
+        final maneuver = step['maneuver'];
+        if (maneuver is! Map) continue;
+        final type = (maneuver['type'] ?? '').toString();
+        final modifier = (maneuver['modifier'] ?? '').toString();
+        final road = (step['name'] ?? '').toString();
+        final instruction = [
+          if (type == 'depart') 'Start',
+          if (type == 'arrive') 'Arrive at the site',
+          if (type != 'depart' && type != 'arrive')
+            '${type.replaceAll('_', ' ')}${modifier.isEmpty ? '' : ' $modifier'}',
+          if (road.isNotEmpty) 'onto $road',
+        ].join(' ');
+        if (instruction.isNotEmpty) {
+          steps.add({
+            'instruction': instruction,
+            'distanceMeters': (step['distance'] as num?)?.toDouble() ?? 0,
+          });
+        }
+      }
+    }
+    return jsonEncode({
+      'coordinates': coordinates,
+      'distanceMeters': (route['distance'] as num?)?.toDouble() ?? 0,
+      'durationSeconds': (route['duration'] as num?)?.toDouble() ?? 0,
+      'steps': steps,
+      'source': 'OpenStreetMap data via OSRM demo routing service',
+    });
   }
 
   bool _crewCanTake(Crew crew, Incident item) =>
@@ -777,7 +886,8 @@ class DustloopEndpoint extends Endpoint {
         crewId: crewId,
         facilityId: facilityId,
         status: rerouting ? 'rerouted' : 'approved',
-        routeNote: 'Straight-line estimate; confirm road route locally',
+        routeNote:
+            'The assigned crew can request road directions from its current location.',
         createdAt: DateTime.now().toUtc(),
       ),
     );
@@ -1061,6 +1171,10 @@ class DustloopEndpoint extends Endpoint {
       'ewasteKg': 0,
       'residualKg': 0,
       'measuredKg': 0,
+      'priority:critical:cases': 0,
+      'priority:high:cases': 0,
+      'priority:moderate:cases': 0,
+      'priority:routine:cases': 0,
       'awaitingVerification': all
           .where((i) => i.status == 'awaiting_verification')
           .length
@@ -1073,6 +1187,15 @@ class DustloopEndpoint extends Endpoint {
       result[statusKey] = (result[statusKey] ?? 0) + 1;
       final categoryKey = 'category:${incident.category}:reports';
       result[categoryKey] = (result[categoryKey] ?? 0) + 1;
+      final priorityBand = incident.priority >= 75
+          ? 'critical'
+          : incident.priority >= 50
+          ? 'high'
+          : incident.priority >= 25
+          ? 'moderate'
+          : 'routine';
+      final priorityKey = 'priority:$priorityBand:cases';
+      result[priorityKey] = (result[priorityKey] ?? 0) + 1;
       final day = incident.createdAt.toUtc().toIso8601String().substring(0, 10);
       final dayKey = 'day:$day:reports';
       result[dayKey] = (result[dayKey] ?? 0) + 1;

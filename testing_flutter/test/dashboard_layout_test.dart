@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:testing/dashboard_views.dart';
 import 'package:testing_client/testing_client.dart';
+import 'package:testing/road_route_map.dart';
 
 void main() {
   testWidgets('dashboard and charts fit phone and desktop widths', (
@@ -38,6 +39,10 @@ void main() {
                 'ewasteKg': 25,
                 'status:under_review:cases': 2,
                 'area:Central:reports': 3,
+                'priority:critical:cases': 1,
+                'priority:high:cases': 1,
+                'priority:moderate:cases': 1,
+                'priority:routine:cases': 0,
               },
               onRefresh: () async {},
               onCopyLedger: () {},
@@ -47,6 +52,13 @@ void main() {
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.text('Priority distribution'),
+        500,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Priority distribution'), findsOneWidget);
     }
     await tester.binding.setSurfaceSize(null);
   });
@@ -74,6 +86,7 @@ void main() {
       updatedAt: now,
     );
     var actions = 0;
+    var routes = 0;
     Future<void> show(String role, String status) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -87,6 +100,7 @@ void main() {
               onCase: (_) {},
               onCamera: (_) {},
               onTaskAction: (_) async => actions++,
+              onRoute: (_) async => routes++,
             ),
           ),
         ),
@@ -97,6 +111,11 @@ void main() {
 
     await show('crew', 'assigned');
     expect(find.text('Copy site coordinates'), findsOneWidget);
+    expect(find.text('Sort: Priority'), findsOneWidget);
+    await tester.ensureVisible(find.text('Get directions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Get directions'));
+    expect(routes, 1);
     await tester.ensureVisible(find.text('Accept job'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Accept job'));
@@ -107,6 +126,34 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm receipt'));
     expect(actions, 2);
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('road route preview draws returned geometry without map tiles', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 700,
+            child: RoadRouteMap(
+              routeJson:
+                  '{"coordinates":[[28.60,77.20],[28.61,77.21],[28.62,77.22]],'
+                  '"distanceMeters":2400,"durationSeconds":720,'
+                  '"steps":[{"instruction":"turn right onto Demo Road",'
+                  '"distanceMeters":800}]}',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('2.4 km'), findsOneWidget);
+    expect(find.text('Turn by turn directions'), findsOneWidget);
+    expect(find.text('turn right onto Demo Road'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.binding.setSurfaceSize(null);
   });
 }

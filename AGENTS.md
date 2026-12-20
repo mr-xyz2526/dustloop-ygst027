@@ -1,6 +1,6 @@
 # Flutter & Serverpod project
 
-DustLoop is Code Maniacs (YGST027)'s sustainable waste-recovery hackathon prototype. A public reporter submits debris with private photo evidence; officials review, assign and verify; crew leads collect measured material; partners confirm receipts. The camera and facilities are fictional demo data. Staff use demo codes after built-in email authentication. SMS, image AI, live cameras, maps and real municipal integrations are not configured.
+DustLoop is Code Maniacs (YGST027)'s sustainable waste-recovery hackathon prototype. A public reporter submits debris with private photo evidence; officials review, assign and verify; crew leads collect measured material; partners confirm receipts. The camera and facilities are fictional demo data. Staff use demo codes after built-in email authentication. Optional Gemini photo suggestions require a server key. Crew members can request an OSRM driving route after confirming one-time sharing of current and site coordinates; the route preview draws geometry without map tiles. SMS, live cameras and real municipal integrations are not configured.
 
 This project is a Flutter app (frontend) backed by a Serverpod server (backend). Always build the app's backend with Serverpod.
 Build for multiple users, use Serverpod's built-in authentication, which is already set up in `lib/server.dart`. The database is PostgreSQL.
