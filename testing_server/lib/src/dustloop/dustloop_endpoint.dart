@@ -616,38 +616,65 @@ class DustloopEndpoint extends Endpoint {
       );
     final crews = await Crew.db.find(
       s,
-      where: (t) => t.available.equals(true) & t.area.equals(item.area),
+      where: (t) => t.available.equals(true),
     );
     final facilities = await Facility.db.find(
       s,
       where: (t) => t.available.equals(true),
     );
-    Crew? crew;
-    for (final c in crews) {
-      if (c.skills.split(',').contains(item.category) &&
-          c.capacityKg >= (item.sizeBand == 'large' ? 500 : 100) &&
-          (item.flags.contains('dust') ? c.tools.contains('sprayer') : true)) {
-        crew = c;
-        break;
-      }
-    }
-    Facility? facility;
-    for (final f in facilities) {
-      if (f.acceptedStreams.split(',').contains(item.category)) {
-        facility = f;
-        break;
-      }
-    }
+    final eligible = crews.where((c) => _crewCanTake(c, item)).toList();
+    final activeJobs = await Incident.db.find(s);
+    int workload(Crew c) => activeJobs
+        .where(
+          (job) =>
+              job.crewId == c.id &&
+              [
+                'assigned',
+                'crew_accepted',
+                'on_site',
+                'collected',
+              ].contains(job.status),
+        )
+        .length;
+    eligible.sort((a, b) {
+      final byWorkload = workload(a).compareTo(workload(b));
+      if (byWorkload != 0) return byWorkload;
+      final byCapacity = a.capacityKg.compareTo(b.capacityKg);
+      return byCapacity != 0 ? byCapacity : a.id!.compareTo(b.id!);
+    });
+    final crew = eligible.firstOrNull;
+    final matchingFacilities =
+        facilities
+            .where((f) => f.acceptedStreams.split(',').contains(item.category))
+            .toList()
+          ..sort((a, b) {
+            final aLocal =
+                a.area.trim().toLowerCase() == item.area.trim().toLowerCase();
+            final bLocal =
+                b.area.trim().toLowerCase() == item.area.trim().toLowerCase();
+            if (aLocal != bLocal) return aLocal ? -1 : 1;
+            return a.id!.compareTo(b.id!);
+          });
+    final facility = matchingFacilities.firstOrNull;
     return AssignmentSuggestion(
       crewId: crew?.id,
       facilityId: facility?.id,
       explanation:
-          '${crew == null ? 'No eligible crew' : '${crew.name}: area, skill, tools and capacity match'}; '
+          '${crew == null ? 'No signed-in crew lead has matching area, skill, tools and capacity' : '${crew.name}: area, skill, tools and capacity match; ${workload(crew)} active jobs'}; '
           '${facility == null ? 'no receiving facility' : '${facility.name} accepts ${item.category}'}',
       routeNote:
           'Straight-line location estimate only; road routing is not configured',
     );
   }
+
+  bool _crewCanTake(Crew crew, Incident item) =>
+      crew.available &&
+      crew.leadAuthId != null &&
+      crew.area.trim().toLowerCase() == item.area.trim().toLowerCase() &&
+      crew.skills.split(',').map((s) => s.trim()).contains(item.category) &&
+      crew.capacityKg >= (item.sizeBand == 'large' ? 500 : 100) &&
+      (!item.flags.contains('dust') ||
+          crew.tools.split(',').map((s) => s.trim()).contains('sprayer'));
 
   Future<List<Crew>> crews(Session s) async {
     await _require(s, {'official', 'crew'});
@@ -731,14 +758,10 @@ class DustloopEndpoint extends Endpoint {
         facility == null ||
         !facility.available ||
         !facility.acceptedStreams.split(',').contains(item.category) ||
-        (!rerouting &&
-            (!crew.available ||
-                crew.area != item.area ||
-                !crew.skills.split(',').contains(item.category) ||
-                crew.capacityKg < (item.sizeBand == 'large' ? 500 : 100) ||
-                (item.flags.contains('dust') &&
-                    !crew.tools.contains('sprayer'))))) {
-      throw Exception('Crew or destination is not eligible');
+        (!rerouting && !_crewCanTake(crew, item))) {
+      throw Exception(
+        'Crew must have a signed-in lead and match area, skills, tools and capacity',
+      );
     }
     if (rerouting && facilityId == item.facilityId) {
       throw Exception('Choose a different destination for corrected material');

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:testing_client/testing_client.dart';
 
 import 'analytics_charts.dart';
@@ -14,6 +15,11 @@ class DustDashboard extends StatelessWidget {
     required this.onRefresh,
     required this.onCase,
     required this.onCamera,
+    this.onTaskAction,
+    this.facilities = const [],
+    this.crews = const [],
+    this.myCrew,
+    this.assignmentHints = const {},
   });
 
   final String role;
@@ -23,6 +29,11 @@ class DustDashboard extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final void Function(Incident) onCase;
   final void Function(CameraCandidate) onCamera;
+  final Future<void> Function(Incident)? onTaskAction;
+  final List<Facility> facilities;
+  final List<Crew> crews;
+  final Crew? myCrew;
+  final Map<int, AssignmentSuggestion> assignmentHints;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -151,8 +162,10 @@ class DustDashboard extends StatelessWidget {
             vertical: 18,
           ),
           children: [
-            _hero(context, official),
-            const SizedBox(height: 24),
+            if (official || role == 'public') ...[
+              _hero(context, official),
+              const SizedBox(height: 24),
+            ],
             if (official) ...[
               _sectionTitle(context, 'At a glance', 'Live case ledger'),
               const SizedBox(height: 13),
@@ -210,31 +223,25 @@ class DustDashboard extends StatelessWidget {
                   panel,
                   const SizedBox(height: 14),
                 ],
-            ] else ...[
+            ] else if (role == 'public') ...[
               _sectionTitle(
                 context,
-                role == 'public' ? 'My reports' : 'Your worklist',
+                'My reports',
                 '${cases.length} ${cases.length == 1 ? 'case' : 'cases'}',
               ),
               const SizedBox(height: 13),
               _operationPanel(
                 context,
                 number: 'DL',
-                title: role == 'public'
-                    ? 'Report history'
-                    : role == 'crew'
-                    ? 'Assigned collections'
-                    : 'Expected handoffs',
-                subtitle: role == 'public'
-                    ? 'Tap a case for status, feedback and evidence'
-                    : 'Tap a case to continue its workflow',
-                icon: role == 'public'
-                    ? Icons.article_outlined
-                    : Icons.assignment_outlined,
+                title: 'Report history',
+                subtitle: 'Tap a case for status, feedback and evidence',
+                icon: Icons.article_outlined,
                 color: DustColors.green,
                 count: cases.length,
                 children: _caseRows(cases),
               ),
+            ] else ...[
+              _fieldWorklist(context, wide),
             ],
             const SizedBox(height: 90),
           ],
@@ -242,6 +249,202 @@ class DustDashboard extends StatelessWidget {
       );
     },
   );
+
+  Widget _fieldWorklist(BuildContext context, bool wide) {
+    final isCrew = role == 'crew';
+    final ready = cases
+        .where(
+          (item) => isCrew
+              ? ['assigned', 'crew_accepted', 'on_site'].contains(item.status)
+              : item.status == 'collected',
+        )
+        .toList();
+    final later = cases.where((item) => !ready.contains(item)).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(
+          context,
+          isCrew ? 'Collection tasks' : 'Receiving desk',
+          isCrew
+              ? '${myCrew?.name ?? 'Your crew'} • ${myCrew?.skills.replaceAll(',', ', ') ?? 'waiting for a crew link'}'
+              : 'Collected loads waiting for your receipt',
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _miniMetric(
+              isCrew ? 'Needs crew action' : 'Ready to receive',
+              ready.length.toDouble(),
+              isCrew
+                  ? Icons.local_shipping_outlined
+                  : Icons.inventory_2_outlined,
+              wide,
+            ),
+            _miniMetric(
+              'Other cases',
+              later.length.toDouble(),
+              Icons.fact_check_outlined,
+              wide,
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _operationPanel(
+          context,
+          number: '01',
+          title: isCrew ? 'Your next collections' : 'Receipts to record',
+          subtitle: isCrew
+              ? 'Accept, arrive, then record measured collection evidence'
+              : 'Confirm the material, weight and receipt reference',
+          icon: isCrew ? Icons.route_outlined : Icons.receipt_long_outlined,
+          color: DustColors.forest,
+          count: ready.length,
+          children: _taskRows(
+            context,
+            ready,
+            emptyMessage: isCrew
+                ? 'No collection assigned yet. An official must approve a report and dispatch it to your signed-in crew.'
+                : 'No load is ready yet. A crew must record collection before you can confirm a receipt.',
+          ),
+        ),
+        const SizedBox(height: 14),
+        _operationPanel(
+          context,
+          number: '02',
+          title: isCrew ? 'Handoffs & history' : 'Awaiting official check',
+          subtitle: isCrew
+              ? 'Collected loads and completed assignments'
+              : 'Receipts already recorded and their verification status',
+          icon: Icons.history_outlined,
+          color: DustColors.leaf,
+          count: later.length,
+          children: _taskRows(
+            context,
+            later,
+            emptyMessage: 'Completed steps will appear here.',
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _taskRows(
+    BuildContext context,
+    List<Incident> items, {
+    required String emptyMessage,
+  }) => items.isEmpty
+      ? [_empty(emptyMessage)]
+      : [
+          for (final item in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: DustColors.canvas,
+                  border: Border.all(color: DustColors.border),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'DL-${item.id}  •  ${_readable(item.status)}',
+                      style: const TextStyle(
+                        color: DustColors.forest,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      item.description,
+                      style: const TextStyle(
+                        color: DustColors.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Material: ${item.category}  •  Area: ${item.area}',
+                      style: const TextStyle(color: DustColors.muted),
+                    ),
+                    if (role == 'crew') ...[
+                      Text(
+                        'Site: ${item.latitude}, ${item.longitude}',
+                        style: const TextStyle(color: DustColors.ink),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(
+                              text: '${item.latitude},${item.longitude}',
+                            ),
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Coordinates copied'),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.copy_outlined, size: 17),
+                        label: const Text('Copy site coordinates'),
+                      ),
+                    ],
+                    if (item.facilityId != null)
+                      Text(
+                        'Destination: ${_facilityName(item.facilityId!)}',
+                        style: const TextStyle(color: DustColors.ink),
+                      ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (_taskLabel(item) != null && onTaskAction != null)
+                          FilledButton.icon(
+                            onPressed: () => onTaskAction!(item),
+                            icon: Icon(
+                              role == 'crew'
+                                  ? Icons.check_circle_outline
+                                  : Icons.receipt_long_outlined,
+                            ),
+                            label: Text(_taskLabel(item)!),
+                          ),
+                        OutlinedButton(
+                          onPressed: () => onCase(item),
+                          child: const Text('Case details'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ];
+
+  String _facilityName(int id) =>
+      facilities
+          .where((facility) => facility.id == id)
+          .map((facility) => facility.name)
+          .firstOrNull ??
+      'Facility #$id';
+
+  String? _taskLabel(Incident item) {
+    if (role == 'crew') {
+      return switch (item.status) {
+        'assigned' => 'Accept job',
+        'crew_accepted' => 'Mark arrival',
+        'on_site' => 'Record collection',
+        _ => null,
+      };
+    }
+    return item.status == 'collected' ? 'Confirm receipt' : null;
+  }
 
   Widget _hero(BuildContext context, bool official) => ClipRRect(
     borderRadius: BorderRadius.circular(24),
@@ -466,58 +669,101 @@ class DustDashboard extends StatelessWidget {
                   onTap: () => onCase(item),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: DustColors.pale,
-                          child: Text(
-                            '${item.id}',
-                            style: const TextStyle(
-                              color: DustColors.forest,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.description,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 18,
+                              backgroundColor: DustColors.pale,
+                              child: Text(
+                                '${item.id}',
                                 style: const TextStyle(
-                                  color: DustColors.ink,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                '${item.area} · ${_readable(item.status)}',
-                                style: const TextStyle(
-                                  color: DustColors.muted,
+                                  color: DustColors.forest,
                                   fontSize: 12,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.description,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: DustColors.ink,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '${item.area} · ${_readable(item.status)}',
+                                    style: const TextStyle(
+                                      color: DustColors.muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (role == 'official')
+                              Text(
+                                'P${item.priority}',
+                                style: const TextStyle(
+                                  color: DustColors.forest,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              )
+                            else
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: DustColors.green,
+                              ),
+                          ],
                         ),
-                        if (role == 'official')
+                        if (role == 'official' &&
+                            [
+                              'approved',
+                              'assignment_declined',
+                            ].contains(item.status)) ...[
+                          const SizedBox(height: 9),
                           Text(
-                            'P${item.priority}',
+                            assignmentHints[item.id] == null
+                                ? 'Finding a matching crew and destination…'
+                                : 'Suggested: ${crews.where((c) => c.id == assignmentHints[item.id]?.crewId).map((c) => c.name).firstOrNull ?? 'No eligible crew lead'} → ${assignmentHints[item.id]?.facilityId == null ? 'No facility' : _facilityName(assignmentHints[item.id]!.facilityId!)}',
                             style: const TextStyle(
                               color: DustColors.forest,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                             ),
-                          )
-                        else
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            color: DustColors.green,
                           ),
+                          const SizedBox(height: 7),
+                          FilledButton.tonalIcon(
+                            onPressed: onTaskAction == null
+                                ? null
+                                : () => onTaskAction!(item),
+                            icon: const Icon(Icons.route_outlined, size: 18),
+                            label: const Text('Review assignment'),
+                          ),
+                        ],
+                        if (role == 'official' &&
+                            item.status == 'under_review' &&
+                            item.modelVersion != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Image suggests ${item.category} • ${item.sizeBand}',
+                            style: const TextStyle(color: DustColors.green),
+                          ),
+                          if (assignmentHints[item.id] != null)
+                            Text(
+                              'Draft crew match: ${crews.where((c) => c.id == assignmentHints[item.id]?.crewId).map((c) => c.name).firstOrNull ?? 'No eligible crew lead'}',
+                              style: const TextStyle(color: DustColors.forest),
+                            ),
+                        ],
                       ],
                     ),
                   ),

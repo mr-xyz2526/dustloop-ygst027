@@ -34,11 +34,75 @@ void main() {
         {},
       ),
     );
+    final ewasteCrew = sessionBuilder.copyWith(
+      authentication: AuthenticationOverride.authenticationInfo(
+        '550e8400-e29b-41d4-a716-446655440006',
+        {},
+      ),
+    );
     final otherReporter = sessionBuilder.copyWith(
       authentication: AuthenticationOverride.authenticationInfo(
         '550e8400-e29b-41d4-a716-446655440005',
         {},
       ),
+    );
+
+    test(
+      'matches a signed-in capable crew and shares the site coordinates',
+      () async {
+        await endpoints.dustloop.claimDemoRole(
+          official,
+          'official',
+          'DUST-OFFICIAL-027',
+        );
+        await endpoints.dustloop.claimDemoRole(crew, 'crew', 'DUST-CREW-027');
+        final now = DateTime.now().toUtc();
+        final item = await Incident.db.insertRow(
+          official.build(),
+          Incident(
+            ownerId: 'demo',
+            source: 'test',
+            description: 'Discarded electronics beside a walkway',
+            area: 'Central',
+            latitude: 28.6139,
+            longitude: 77.2090,
+            status: 'approved',
+            category: 'ewaste',
+            sizeBand: 'small',
+            flags: '',
+            priority: 40,
+            priorityReason: 'Test',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        expect(
+          (await endpoints.dustloop.suggest(official, item.id!)).crewId,
+          isNull,
+        );
+        final capable = await endpoints.dustloop.claimDemoRole(
+          ewasteCrew,
+          'crew',
+          'DUST-CREW-027',
+        );
+        final suggestion = await endpoints.dustloop.suggest(official, item.id!);
+        expect(suggestion.crewId, isNotNull);
+        final assigned = await endpoints.dustloop.assign(
+          official,
+          item.id!,
+          suggestion.crewId!,
+          suggestion.facilityId!,
+        );
+        expect(assigned.crewId, suggestion.crewId);
+        expect(
+          (await endpoints.dustloop.incidents(ewasteCrew)).single.id,
+          item.id,
+        );
+        final visible = await endpoints.dustloop.incident(ewasteCrew, item.id!);
+        expect(visible.latitude, 28.6139);
+        expect(visible.longitude, 77.2090);
+        expect(capable.role, 'crew');
+      },
     );
 
     test(

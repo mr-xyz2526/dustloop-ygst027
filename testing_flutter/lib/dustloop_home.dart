@@ -22,6 +22,7 @@ class _DustLoopHomeState extends State<DustLoopHome> {
   List<Incident> cases = [];
   List<Crew> crews = [];
   List<Facility> facilities = [];
+  Map<int, AssignmentSuggestion> assignmentHints = {};
   List<CameraCandidate> cameras = [];
   Map<String, double> totals = {};
   bool busy = true;
@@ -43,8 +44,10 @@ class _DustLoopHomeState extends State<DustLoopHome> {
     try {
       final p = await client.dustloop.profile();
       final i = await client.dustloop.incidents();
-      final c = p.role == 'official' ? await client.dustloop.crews() : <Crew>[];
-      final f = p.role == 'official' || p.role == 'crew'
+      final c = p.role == 'official' || p.role == 'crew'
+          ? await client.dustloop.crews()
+          : <Crew>[];
+      final f = p.role == 'official' || p.role == 'crew' || p.role == 'partner'
           ? await client.dustloop.facilities()
           : <Facility>[];
       final k = p.role == 'official'
@@ -53,12 +56,32 @@ class _DustLoopHomeState extends State<DustLoopHome> {
       final t = p.role == 'official'
           ? await client.dustloop.analytics()
           : <String, double>{};
+      final hints = <int, AssignmentSuggestion>{};
+      if (p.role == 'official') {
+        await Future.wait(
+          i
+              .where(
+                (item) =>
+                    ['approved', 'assignment_declined'].contains(item.status) ||
+                    (item.status == 'under_review' &&
+                        item.category != 'unknown'),
+              )
+              .map((item) async {
+                try {
+                  hints[item.id!] = await client.dustloop.suggest(item.id!);
+                } catch (_) {
+                  // The case stays on the worklist if a suggestion is unavailable.
+                }
+              }),
+        );
+      }
       if (!mounted) return;
       setState(() {
         user = p;
         cases = i;
         crews = c;
         facilities = f;
+        assignmentHints = hints;
         cameras = k;
         totals = t;
         busy = false;
@@ -252,14 +275,42 @@ class _DustLoopHomeState extends State<DustLoopHome> {
     cases: cases,
     cameras: cameras,
     totals: totals,
+    facilities: facilities,
+    crews: crews,
+    myCrew: role == 'crew'
+        ? crews.where((crew) => crew.leadAuthId == user?.authId).firstOrNull
+        : null,
+    assignmentHints: assignmentHints,
     onRefresh: reload,
     onCase: detail,
+    onTaskAction: taskAction,
     onCamera: (candidate) {
       save(() async {
         await client.dustloop.validateCamera(candidate.id!);
       });
     },
   );
+
+  Future<void> taskAction(Incident item) async {
+    if (role == 'official' &&
+        ['approved', 'assignment_declined'].contains(item.status)) {
+      await assign(item);
+    } else if (role == 'crew' && item.status == 'assigned') {
+      await save(() async {
+        await client.dustloop.crewAction(item.id!, 'accept', 'Accepted');
+      });
+    } else if (role == 'crew' && item.status == 'crew_accepted') {
+      await save(() async {
+        await client.dustloop.crewAction(item.id!, 'arrive', 'Arrived on site');
+      });
+    } else if (role == 'crew' && item.status == 'on_site') {
+      await collect(item);
+    } else if (role == 'partner' && item.status == 'collected') {
+      await receive(item);
+    } else {
+      await detail(item);
+    }
+  }
 
   Widget analytics() => DustAnalytics(
     totals: totals,
@@ -633,6 +684,44 @@ class _DustLoopHomeState extends State<DustLoopHome> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text('${item.area} • ${item.latitude}, ${item.longitude}'),
+                if (role == 'crew') ...[
+                  const SizedBox(height: 10),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Collection location',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            '${item.area} • ${item.latitude}, ${item.longitude}',
+                          ),
+                          TextButton.icon(
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                ClipboardData(
+                                  text: '${item.latitude},${item.longitude}',
+                                ),
+                              );
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Coordinates copied'),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.copy_outlined),
+                            label: const Text('Copy coordinates'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 Text('Source: ${item.source} • material: ${item.category}'),
                 if (item.modelVersion != null) ...[
                   Text(
@@ -648,7 +737,7 @@ class _DustLoopHomeState extends State<DustLoopHome> {
                   Text('Nearby recent case #${item.duplicateOfId}'),
                 if (item.crewId != null)
                   Text(
-                    'Crew #${item.crewId} → '
+                    '${crews.where((c) => c.id == item.crewId).map((c) => c.name).firstOrNull ?? 'Crew #${item.crewId}'} → '
                     '${facilities.where((f) => f.id == item.facilityId).map((f) => f.name).firstOrNull ?? 'facility #${item.facilityId}'}',
                   ),
                 if (role == 'crew' && item.crewId != null) ...[
@@ -941,6 +1030,32 @@ class _DustLoopHomeState extends State<DustLoopHome> {
     final rerouting = item.status == 'collected';
     int? crewId = rerouting ? item.crewId : suggestion.crewId;
     int? facilityId = suggestion.facilityId;
+    final eligibleCrews = crews
+        .where(
+          (crew) =>
+              crew.available &&
+              crew.leadAuthId != null &&
+              crew.area.trim().toLowerCase() ==
+                  item.area.trim().toLowerCase() &&
+              crew.skills
+                  .split(',')
+                  .map((s) => s.trim())
+                  .contains(item.category) &&
+              crew.capacityKg >= (item.sizeBand == 'large' ? 500 : 100) &&
+              (!item.flags.contains('dust') ||
+                  crew.tools
+                      .split(',')
+                      .map((s) => s.trim())
+                      .contains('sprayer')),
+        )
+        .toList();
+    final eligibleFacilities = facilities
+        .where(
+          (facility) =>
+              facility.available &&
+              facility.acceptedStreams.split(',').contains(item.category),
+        )
+        .toList();
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -953,13 +1068,16 @@ class _DustLoopHomeState extends State<DustLoopHome> {
               children: [
                 Text(suggestion.explanation),
                 Text(suggestion.routeNote),
+                Text(
+                  'Site: ${item.area} • ${item.latitude}, ${item.longitude}',
+                ),
                 if (rerouting)
                   Text('Collecting crew #${item.crewId}')
                 else
                   DropdownButtonFormField<int>(
                     initialValue: crewId,
                     decoration: const InputDecoration(labelText: 'Crew'),
-                    items: crews
+                    items: eligibleCrews
                         .map(
                           (c) => DropdownMenuItem(
                             value: c.id,
@@ -972,7 +1090,7 @@ class _DustLoopHomeState extends State<DustLoopHome> {
                 DropdownButtonFormField<int>(
                   initialValue: facilityId,
                   decoration: const InputDecoration(labelText: 'Destination'),
-                  items: facilities
+                  items: eligibleFacilities
                       .map(
                         (f) =>
                             DropdownMenuItem(value: f.id, child: Text(f.name)),
@@ -989,7 +1107,9 @@ class _DustLoopHomeState extends State<DustLoopHome> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
+              onPressed: crewId == null || facilityId == null
+                  ? null
+                  : () => Navigator.pop(ctx, true),
               child: Text(rerouting ? 'Save destination' : 'Approve dispatch'),
             ),
           ],
@@ -1080,19 +1200,77 @@ class _DustLoopHomeState extends State<DustLoopHome> {
   Future<void> receive(Incident item) async {
     final kg = TextEditingController();
     final ref = TextEditingController();
-    final yes = await ask('Confirm receiving', [
-      Text('Material ${item.category} • facility #${item.facilityId}'),
-      field(kg, 'Received weight kg', keyboard: TextInputType.number),
-      field(ref, 'Receipt reference'),
-    ], 'Confirm receipt');
-    if (yes)
+    XFile? receiptPhoto;
+    final destination =
+        facilities
+            .where((f) => f.id == item.facilityId)
+            .map((f) => f.name)
+            .firstOrNull ??
+        'Facility #${item.facilityId}';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: Text('Receive DL-${item.id}'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Destination: $destination'),
+                  Text('Material: ${item.category} • Area: ${item.area}'),
+                  field(
+                    kg,
+                    'Received weight kg',
+                    keyboard: TextInputType.number,
+                  ),
+                  field(ref, 'Receipt reference'),
+                  const SizedBox(height: 10),
+                  Text(receiptPhoto?.name ?? 'Receipt photo (optional)'),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final picked = await ImagePicker().pickImage(
+                        source: ImageSource.gallery,
+                        maxWidth: 1600,
+                        imageQuality: 75,
+                      );
+                      if (picked != null) update(() => receiptPhoto = picked);
+                    },
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: const Text('Add receipt photo'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Confirm receipt'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (yes == true)
       await save(() async {
+        final weight = double.tryParse(kg.text.trim());
+        if (weight == null || !weight.isFinite || weight <= 0) {
+          throw Exception('Enter a valid received weight');
+        }
+        final photoPath = await upload(receiptPhoto, 'receipt', item.id);
         await client.dustloop.receive(
           item.id!,
           item.category,
-          double.parse(kg.text),
+          weight,
           ref.text,
-          null,
+          photoPath,
         );
       });
   }
